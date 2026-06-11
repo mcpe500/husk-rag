@@ -20,7 +20,7 @@ type Config struct {
 }
 
 func Load() Config {
-	return Config{
+	c := Config{
 		DBPath:        envStr("HUSK_DB_PATH", defaultDBPath()),
 		Port:          envInt("HUSK_PORT", 8080),
 		Theta:         envFloat("HUSK_THETA", 0.35),
@@ -31,6 +31,32 @@ func Load() Config {
 		ChunkMaxSize:  envInt("HUSK_CHUNK_MAX_SIZE", 512),
 		ChunkOverlap:  envInt("HUSK_CHUNK_OVERLAP", 64),
 	}
+	// Clamp config values to safe ranges.
+	if c.Port < 1 || c.Port > 65535 {
+		c.Port = 8080
+	}
+	if c.Theta <= 0 || c.Theta >= 2 {
+		c.Theta = 0.35
+	}
+	if c.EmbedDim < 8 || c.EmbedDim > 4096 {
+		c.EmbedDim = 256
+	}
+	if c.TopNClusters < 1 || c.TopNClusters > 100 {
+		c.TopNClusters = 3
+	}
+	if c.FlatThreshold < 1 || c.FlatThreshold > 50000 {
+		c.FlatThreshold = 2000
+	}
+	if c.RRFK < 1 || c.RRFK > 10000 {
+		c.RRFK = 60
+	}
+	if c.ChunkMaxSize < 32 || c.ChunkMaxSize > 65536 {
+		c.ChunkMaxSize = 512
+	}
+	if c.ChunkOverlap < 0 || c.ChunkOverlap >= c.ChunkMaxSize {
+		c.ChunkOverlap = 64
+	}
+	return c
 }
 
 func defaultDBPath() string {
