@@ -251,35 +251,26 @@ func (s *Store) DeleteBySourceID(source string) error {
 }
 
 func deleteSourceTx(tx *sql.Tx, source string) error {
-	// gather memory_ids for lexical cleanup
-	rows, err := tx.Query(`SELECT memory_id FROM memories WHERE source_id=?`, source)
-	if err != nil {
+	// Batch: decrement doc_freq for all tokens belonging to any chunk of this source.
+	if _, err := tx.Exec(
+		`UPDATE corpus_stats SET doc_freq = doc_freq - 1
+		 WHERE token IN (
+		   SELECT DISTINCT token FROM inverted_index
+		   WHERE memory_id IN (SELECT memory_id FROM memories WHERE source_id=?)
+		 )`, source); err != nil {
 		return err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
+	// Remove corpus_stats rows whose doc_freq has dropped to zero.
+	if _, err := tx.Exec(`DELETE FROM corpus_stats WHERE doc_freq <= 0`); err != nil {
+		return err
 	}
-	rows.Close()
-	for _, id := range ids {
-		// decrement doc_freq for each distinct token in this memory
-		if _, err := tx.Exec(
-			`UPDATE corpus_stats SET doc_freq = doc_freq - 1
-			 WHERE token IN (SELECT token FROM inverted_index WHERE memory_id=?)`, id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM corpus_stats WHERE doc_freq <= 0`); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM inverted_index WHERE memory_id=?`, id); err != nil {
-			return err
-		}
+	// Batch: remove inverted_index rows for all chunks of this source.
+	if _, err := tx.Exec(
+		`DELETE FROM inverted_index
+		 WHERE memory_id IN (SELECT memory_id FROM memories WHERE source_id=?)`, source); err != nil {
+		return err
 	}
+	// Finally remove the memory rows.
 	if _, err := tx.Exec(`DELETE FROM memories WHERE source_id=?`, source); err != nil {
 		return err
 	}
