@@ -123,14 +123,22 @@ func encodeVector(v []float32) []byte {
 	return b
 }
 
-func decodeVector(b []byte) []float32 {
+// decodeVectorInto decodes little-endian float32 blob into an existing slice,
+// avoiding allocation when dst already has the right capacity.
+func decodeVectorInto(dst []float32, b []byte) []float32 {
 	n := len(b) / 4
-	v := make([]float32, n)
-	for i := 0; i < n; i++ {
-		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+	if cap(dst) >= n {
+		dst = dst[:n]
+	} else {
+		dst = make([]float32, n)
 	}
-	return v
+	for i := 0; i < n; i++ {
+		dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+	}
+	return dst
 }
+
+func decodeVector(b []byte) []float32 { return decodeVectorInto(nil, b) }
 
 // --- CRUD ---
 

@@ -11,12 +11,18 @@ type ClusterRow struct {
 
 // AllMemories returns every stored chunk (used for flat-scan retrieval).
 func (s *Store) AllMemories() ([]Memory, error) {
+	// Pre-size the result slice to avoid repeated append growth.
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM memories`).Scan(&count); err != nil {
+		count = 0
+	}
+	out := make([]Memory, 0, count)
+
 	rows, err := s.db.Query(`SELECT ` + selectCols + ` FROM memories`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Memory
 	for rows.Next() {
 		m, err := scanMemory(rows)
 		if err != nil {
