@@ -192,6 +192,9 @@ func (m *Manager) Centroid(id int64) []float32 {
 	return nil
 }
 
+// Total returns the total number of members across all clusters.
+func (m *Manager) Total() int { return m.total }
+
 func (m *Manager) SnapshotMembers() map[int64]int {
 	snap := make(map[int64]int, len(m.clusters))
 	for _, cs := range m.clusters {
