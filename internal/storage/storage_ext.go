@@ -65,9 +65,18 @@ func (s *Store) MemoriesByClusters(ids []int64) ([]Memory, error) {
 }
 
 // DeleteSource removes all memory rows for the given sourceID.
+// DeleteSource removes all memory rows and their lexical index entries for
+// the given sourceID in a single transaction.
 func (s *Store) DeleteSource(sourceID string) error {
-	_, err := s.db.Exec(`DELETE FROM memories WHERE source_id=?`, sourceID)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if err := deleteSourceTx(tx, sourceID); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteCluster removes a cluster row by id.
@@ -138,6 +147,44 @@ func (s *Store) PutLexical(memoryID string, tokens map[string]int) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// LexicalRow holds one memory's token→freq map for BM25 warm-start.
+type LexicalRow struct {
+	MemoryID string
+	Tokens   map[string]int
+}
+
+// LoadLexical reads all inverted_index rows grouped by memory_id for warm-start.
+func (s *Store) LoadLexical() ([]LexicalRow, error) {
+	rows, err := s.db.Query(`SELECT memory_id, token, term_freq FROM inverted_index`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byID := map[string]map[string]int{}
+	for rows.Next() {
+		var (
+			mid string
+			tok string
+			tf  int
+		)
+		if err := rows.Scan(&mid, &tok, &tf); err != nil {
+			return nil, err
+		}
+		if byID[mid] == nil {
+			byID[mid] = map[string]int{}
+		}
+		byID[mid][tok] = tf
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]LexicalRow, 0, len(byID))
+	for mid, toks := range byID {
+		out = append(out, LexicalRow{MemoryID: mid, Tokens: toks})
+	}
+	return out, nil
 }
 
 func nullStr(s string) any {

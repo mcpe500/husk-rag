@@ -64,7 +64,7 @@ func TestDeleteCleansLexicalIndex(t *testing.T) {
 		t.Fatalf("baseline doc_freq for apple = %d, want 1", df)
 	}
 
-	_ = s.DeleteBySourceID("src")
+	_ = s.DeleteSource("src")
 
 	// memories gone
 	rows, _ := s.GetBySourceID("src")

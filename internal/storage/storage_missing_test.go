@@ -27,7 +27,7 @@ func TestDeleteUpdatesClusterMemberCount(t *testing.T) {
 
 	// delete cluster explicitly (engine calls this when in-memory count hits 0)
 	_ = s.DeleteCluster(1)
-	_ = s.DeleteBySourceID("src")
+	_ = s.DeleteSource("src")
 
 	// cluster should be gone from storage
 	rows, _ = s.LoadClusters()

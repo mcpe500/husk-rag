@@ -89,6 +89,8 @@ func New(store *storage.Store, cfg Config) *Engine {
 }
 
 // warmStart rebuilds in-memory cluster + lexical indexes from persisted data.
+// Lexical state is loaded from the inverted_index/corpus_stats tables if they
+// contain data. Falls back to re-tokenizing from memories.content if empty.
 func (e *Engine) warmStart() {
 	rows, err := e.store.LoadClusters()
 	if err != nil {
@@ -97,6 +99,41 @@ func (e *Engine) warmStart() {
 	for _, c := range rows {
 		e.clusters.Load(c.ID, c.Centroid, c.DataType, c.MemberCount)
 	}
+
+	// Try loading lexical state from persisted inverted_index.
+	lexRows, err := e.store.LoadLexical()
+	if err != nil {
+		log.Printf("engine: warmStart LoadLexical failed: %v", err)
+	}
+	if len(lexRows) > 0 {
+		// Reconstruct docLen by re-tokenizing content (needed for BM25 avgdl).
+		memMap := map[string]string{}
+		mems, merr := e.store.AllMemories()
+		if merr != nil {
+			log.Printf("engine: warmStart AllMemories failed: %v", merr)
+		} else {
+			for _, m := range mems {
+				memMap[m.MemoryID] = m.Content
+			}
+		}
+		data := make([]struct {
+			MemoryID string
+			Tokens   map[string]int
+			DocLen   int
+		}, 0, len(lexRows))
+		for _, lr := range lexRows {
+			dl := len(lexical.Tokenize(memMap[lr.MemoryID]))
+			data = append(data, struct {
+				MemoryID string
+				Tokens   map[string]int
+				DocLen   int
+			}{lr.MemoryID, lr.Tokens, dl})
+		}
+		e.lexIndex.LoadFromRows(data)
+		return
+	}
+
+	// Fallback: no persisted lexical state — rebuild from content.
 	mems, err := e.store.AllMemories()
 	if err != nil {
 		log.Printf("engine: warmStart AllMemories failed (BM25 index empty): %v", err)
@@ -192,9 +229,19 @@ func (e *Engine) Ingest(sourceID, content string, metadata map[string]json.RawMe
 	}
 
 	// --- Phase 3: finalize in-memory state (DB committed) ---
-	// Add new lex entries.
+	// Add new lex entries to in-memory BM25 index + persist to SQLite.
 	for _, m := range newMems {
 		e.lexIndex.Add(m.MemoryID, m.Content)
+		// Persist lexical state to inverted_index/corpus_stats so warmStart can
+		// load BM25 without re-tokenizing all content.
+		toks := lexical.Tokenize(m.Content)
+		freq := make(map[string]int, len(toks))
+		for _, t := range toks {
+			freq[t]++
+		}
+		if err := e.store.PutLexical(m.MemoryID, freq); err != nil {
+			log.Printf("engine: PutLexical %q failed: %v", m.MemoryID, err)
+		}
 	}
 	// Delete empty clusters from storage.
 	for cid := range removedClusterIDs {

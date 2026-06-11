@@ -216,8 +216,9 @@ func (s *Store) GetBySourceID(source string) ([]Memory, error) {
 	return out, rows.Err()
 }
 
-// UpsertSource atomically replaces all chunks for a source_id: delete old,
-// insert new, in a single transaction (P2-007, P2-008).
+// UpsertSource atomically replaces all chunks for a source_id: delete old
+// (including lexical entries), insert new (including lexical entries), in a
+// single transaction (P2-007, P2-008).
 func (s *Store) UpsertSource(source string, mems []Memory) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -232,20 +233,6 @@ func (s *Store) UpsertSource(source string, mems []Memory) error {
 			tx.Rollback()
 			return err
 		}
-	}
-	return tx.Commit()
-}
-
-// DeleteBySourceID removes all chunks for a source and their lexical index
-// entries, decrementing corpus_stats doc_freq.
-func (s *Store) DeleteBySourceID(source string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	if err := deleteSourceTx(tx, source); err != nil {
-		tx.Rollback()
-		return err
 	}
 	return tx.Commit()
 }

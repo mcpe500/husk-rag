@@ -181,12 +181,12 @@ func TestUpsertReplacesChunks(t *testing.T) { // P2-007
 	}
 }
 
-func TestDeleteBySourceID(t *testing.T) { // P2-009
+func TestDeleteSource(t *testing.T) { // P2-009
 	s := openTestStore(t)
 	if err := s.UpsertSource("doc1", []Memory{sampleMemory("doc1", 0, []float32{0.1})}); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
-	if err := s.DeleteBySourceID("doc1"); err != nil {
+	if err := s.DeleteSource("doc1"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	mems, err := s.GetBySourceID("doc1")

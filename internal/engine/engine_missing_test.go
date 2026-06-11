@@ -11,17 +11,9 @@ func TestDeleteSourceIDGone(t *testing.T) {
 	e.Ingest("target", "unique xyzzy term in this document", nil, "document")
 	e.Ingest("other", "some other irrelevant document here", nil, "document")
 
-	// delete target via re-ingest with empty-ish replacement then verify
-	// The engine doesn't expose a Delete method; use UpsertSource deletion path
-	// directly on the store instead, then verify via Query.
-	// remove via re-ingest with empty replacement triggers old-chunk removal
-	// but engine has no public Delete; test the storage+lexical path directly
-	old, _ := e.store.GetBySourceID("target")
-	for _, m := range old {
-		e.lexIndex.Remove(m.MemoryID)
-	}
-	if err := e.store.DeleteBySourceID("target"); err != nil {
-		t.Fatalf("DeleteBySourceID: %v", err)
+	// Use engine.Delete() which handles lex index + storage cleanup.
+	if err := e.Delete("target"); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
 
 	results, err := e.Query(QueryInput{Text: "xyzzy", TopK: 5})

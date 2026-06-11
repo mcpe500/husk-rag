@@ -102,6 +102,24 @@ func (ix *Index) avgDocLen() float64 {
 	return float64(ix.totalLen) / float64(n)
 }
 
+// LoadFromRows restores the index from pre-computed token maps (loaded from
+// persistent storage). Each entry provides the memory_id, its token→freq map,
+// and the total token count (docLen). This avoids re-tokenizing all content.
+func (ix *Index) LoadFromRows(rows []struct {
+	MemoryID string
+	Tokens   map[string]int
+	DocLen   int
+}) {
+	for _, r := range rows {
+		ix.tf[r.MemoryID] = r.Tokens
+		ix.docLen[r.MemoryID] = r.DocLen
+		ix.totalLen += r.DocLen
+		for tok := range r.Tokens {
+			ix.df[tok]++
+		}
+	}
+}
+
 // Search ranks documents by BM25 over the query tokens, returning up to topK
 // non-zero results, highest score first.
 func (ix *Index) Search(query string, topK int) []Result {
