@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mcpe500/husk-rag/internal/api"
+	"github.com/mcpe500/husk-rag/internal/cli"
 	"github.com/mcpe500/husk-rag/internal/config"
 	"github.com/mcpe500/husk-rag/internal/engine"
 	"github.com/mcpe500/husk-rag/internal/storage"
@@ -19,6 +20,12 @@ import (
 
 func main() {
 	cfg := config.Load()
+
+	// Spec §8 dual-mode: if a subcommand is given, run one-shot CLI mode
+	// (single op, JSON to stdout, exit). Otherwise start the HTTP daemon.
+	if len(os.Args) > 1 && cli.IsSubcommand(os.Args[1]) {
+		os.Exit(runOneShot(os.Args[1:], cfg))
+	}
 
 	st, err := storage.Open(cfg.DBPath)
 	if err != nil {
@@ -65,4 +72,26 @@ func main() {
 	}
 	<-idle
 	log.Println("husk-rag: stopped cleanly")
+}
+
+// runOneShot opens a fresh store/engine for a single CLI operation and returns
+// the process exit code. It is separated from main so the defer-based daemon
+// cleanup does not interfere with the one-shot lifecycle.
+func runOneShot(args []string, cfg config.Config) int {
+	st, err := storage.Open(cfg.DBPath)
+	if err != nil {
+		log.Printf("husk-rag: open store %q: %v", cfg.DBPath, err)
+		return 1
+	}
+	defer st.Close()
+	eng := engine.New(st, engine.Config{
+		EmbedDim:      cfg.EmbedDim,
+		Theta:         cfg.Theta,
+		TopNClusters:  cfg.TopNClusters,
+		FlatThreshold: cfg.FlatThreshold,
+		RRFK:          cfg.RRFK,
+		ChunkMaxSize:  cfg.ChunkMaxSize,
+		ChunkOverlap:  cfg.ChunkOverlap,
+	})
+	return cli.Run(args, eng, os.Stdout, os.Stderr)
 }
