@@ -45,8 +45,11 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("create db directory: %w", err)
 		}
 	}
-	// _pragma busy_timeout avoids "database is locked" under concurrency.
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)", path)
+	// _txlock=immediate makes db.Begin() emit `BEGIN IMMEDIATE` so the upsert/
+	// delete write transactions acquire the write lock up front (spec §6),
+	// avoiding deferred-to-immediate upgrade deadlocks. _pragma busy_timeout
+	// avoids "database is locked" under concurrency.
+	dsn := fmt.Sprintf("file:%s?_txlock=immediate&_pragma=busy_timeout(5000)", path)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
