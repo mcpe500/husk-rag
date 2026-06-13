@@ -11,6 +11,7 @@ import (
 
 	"github.com/mcpe500/husk-rag/internal/chunker"
 	"github.com/mcpe500/husk-rag/internal/cluster"
+	"github.com/mcpe500/husk-rag/internal/datatype"
 	"github.com/mcpe500/husk-rag/internal/embed"
 	"github.com/mcpe500/husk-rag/internal/fusion"
 	"github.com/mcpe500/husk-rag/internal/lexical"
@@ -152,6 +153,12 @@ func (e *Engine) warmStart() {
 func (e *Engine) Ingest(sourceID, content string, metadata map[string]json.RawMessage, dataType string) (IngestResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	// Spec §4.3: if caller did not supply a data_type, detect it from content
+	// using token-density/entropy/punctuation signatures.
+	if dataType == "" {
+		dataType = datatype.Detect(content)
+	}
 
 	// Fetch old chunks (nil slice = new source, no rollback needed for old data).
 	old, _ := e.store.GetBySourceID(sourceID)
